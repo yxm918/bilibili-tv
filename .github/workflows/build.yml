@@ -54,7 +54,7 @@ jobs:
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           if [ -x "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
-            if [ ! -d "$SDK_ROOT/platforms/android-34" ]; then
+            if [ ! -d "$SDK_ROOT/platforms/android-34" ] || [ ! -d "$SDK_ROOT/build-tools/34.0.0" ]; then
               "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0"
             fi
           fi
@@ -72,7 +72,13 @@ jobs:
         if: github.event.inputs.build_type != 'release'
         run: |
           ./gradlew --version
-          ./gradlew assembleDebug --stacktrace
+          set -o pipefail
+          ./gradlew assembleDebug --stacktrace 2>&1 | tee "$RUNNER_TEMP/assemble-debug.log" || {
+            ERR=$(grep -E 'FAILURE:|What went wrong:|Execution failed|Could not|Unable to|error:|Exception' \
+              "$RUNNER_TEMP/assemble-debug.log" | tail -n 8 | tr '\n' ' ' | sed 's/::/:/g')
+            echo "::error::assembleDebug failed: ${ERR:-see job log}"
+            exit 1
+          }
 
       - name: Rename debug APK
         if: github.event.inputs.build_type != 'release'
