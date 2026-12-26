@@ -59,6 +59,20 @@ jobs:
             fi
           fi
 
+      # app/build.gradle 的 signingConfigs.release 会无条件执行 file(env('BILITV_STORE_FILE') ?: '')，
+      # 未设置时 Gradle 配置阶段抛 "path may not be null or empty string. path=''"；
+      # Debug 包不使用 release 签名，这里提供占位 keystore 让配置阶段通过即可。
+      - name: Provide placeholder signing config for debug build
+        run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/bilitv-placeholder.jks"
+          keytool -genkeypair -keystore "$KEYSTORE_PATH" \
+            -storepass android -keypass android -alias bilitv \
+            -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI Placeholder" >/dev/null 2>&1
+          echo "BILITV_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "BILITV_STORE_PASSWORD=android" >> "$GITHUB_ENV"
+          echo "BILITV_KEY_ALIAS=bilitv" >> "$GITHUB_ENV"
+          echo "BILITV_KEY_PASSWORD=android" >> "$GITHUB_ENV"
+
       - name: Set up Gradle (wrapper 8.9 + cache)
         uses: gradle/actions/setup-gradle@v4
         with:
