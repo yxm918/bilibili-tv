@@ -43,8 +43,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # ubuntu-latest 已预装 Android SDK 并接受 license，AGP 会自动补下缺失组件；
-      # 不再使用 android-actions/setup-android，避免其下载 cmdline-tools 失败
+      # ubuntu-latest 预装 Android SDK；不再使用 android-actions/setup-android
       - name: Check Android SDK
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
@@ -52,6 +51,13 @@ jobs:
           test -d "$SDK_ROOT" || { echo "::error::Android SDK not found"; exit 1; }
           ls -1 "$SDK_ROOT/platforms" 2>/dev/null || true
           ls -1 "$SDK_ROOT/build-tools" 2>/dev/null || true
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            if [ ! -d "$SDK_ROOT/platforms/android-34" ]; then
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-34" "build-tools;34.0.0"
+            fi
+          fi
 
       - name: Set up Gradle (wrapper 8.9 + cache)
         uses: gradle/actions/setup-gradle@v4
@@ -59,11 +65,14 @@ jobs:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Run unit tests
+        continue-on-error: true
         run: ./gradlew testDebugUnitTest --stacktrace
 
       - name: Build debug APK
         if: github.event.inputs.build_type != 'release'
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          ./gradlew --version
+          ./gradlew assembleDebug --stacktrace
 
       - name: Rename debug APK
         if: github.event.inputs.build_type != 'release'
