@@ -43,11 +43,15 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install compileSdk 34 / build-tools
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      # ubuntu-latest 已预装 Android SDK 并接受 license，AGP 会自动补下缺失组件；
+      # 不再使用 android-actions/setup-android，避免其下载 cmdline-tools 失败
+      - name: Check Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          echo "ANDROID_HOME=$SDK_ROOT"
+          test -d "$SDK_ROOT" || { echo "::error::Android SDK not found"; exit 1; }
+          ls -1 "$SDK_ROOT/platforms" 2>/dev/null || true
+          ls -1 "$SDK_ROOT/build-tools" 2>/dev/null || true
 
       - name: Set up Gradle (wrapper 8.9 + cache)
         uses: gradle/actions/setup-gradle@v4
@@ -104,21 +108,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install compileSdk 34 / build-tools
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
-
-      - name: Set up Gradle (wrapper 8.9 + cache)
-        uses: gradle/actions/setup-gradle@v4
-
       - name: Check signing secrets
         id: signing
         run: |
@@ -128,6 +117,28 @@ jobs:
           else
             echo "available=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Set up JDK 17
+        if: steps.signing.outputs.available == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # ubuntu-latest 已预装 Android SDK 并接受 license，AGP 会自动补下缺失组件；
+      # 不再使用 android-actions/setup-android，避免其下载 cmdline-tools 失败
+      - name: Check Android SDK
+        if: steps.signing.outputs.available == 'true'
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT}}"
+          echo "ANDROID_HOME=$SDK_ROOT"
+          test -d "$SDK_ROOT" || { echo "::error::Android SDK not found"; exit 1; }
+          ls -1 "$SDK_ROOT/platforms" 2>/dev/null || true
+          ls -1 "$SDK_ROOT/build-tools" 2>/dev/null || true
+
+      - name: Set up Gradle (wrapper 8.9 + cache)
+        if: steps.signing.outputs.available == 'true'
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Prepare keystore
         if: steps.signing.outputs.available == 'true'
